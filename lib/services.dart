@@ -1,40 +1,49 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'model.dart';
+import 'config.dart';
 
 class ApiService {
   final Dio _dio = Dio();
-  
-  // Ganti dengan URL Railway kamu
-  final String _baseUrl = "https://your-project.up.railway.app";
-  final String _apiKey = "adalah"; // Sesuaikan dengan API_KEY di Railway
 
-  Future<PredictionResponse?> uploadImage(File imageFile) async {
+  Future<PredictionResponse?> uploadAndAnalyze({
+    required File imageFile,
+    required String googleId,
+    required String email,
+    required String name,
+    String? alamat,
+  }) async {
     try {
-      String fileName = imageFile.path.split('/').last;
-
-      // Persiapkan data multipart
       FormData formData = FormData.fromMap({
-        "file": await MultipartFile.fromFile(imageFile.path, filename: fileName),
+        "file": await MultipartFile.fromFile(imageFile.path),
+        "google_id": googleId,
+        "email": email,
+        "name": name,
+        "alamat": alamat ?? "Ponorogo",
       });
 
-      // Kirim request
       Response response = await _dio.post(
-        "$_baseUrl/predict",
+        "${AppConfig.baseUrl}/predict",
         data: formData,
-        options: Options(
-          headers: {
-            "x-api-key": _apiKey, // FastAPI otomatis baca x-api-key
-          },
-        ),
+        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
       );
 
-      if (response.statusCode == 200) {
-        return PredictionResponse.fromJson(response.data);
-      }
+      return PredictionResponse.fromJson(response.data);
     } catch (e) {
-      print("Error API: $e");
+      print("BFF Error: $e");
+      return null;
     }
-    return null;
+  }
+
+  Future<List<HistoryItem>> getHistory() async {
+    try {
+      Response response = await _dio.get(
+        "${AppConfig.baseUrl}/history",
+        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
+      );
+      return (response.data as List).map((i) => HistoryItem.fromJson(i)).toList();
+    } catch (e) {
+      return [];
+    }
   }
 }
