@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'config.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'core/config.dart';
 import 'pages/splash_page.dart';
 import 'pages/onboarding_page.dart';
 import 'pages/login_page.dart';
 import 'pages/home_page.dart';
+import 'services/services.dart';
+import 'pages/setup_location_page.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-enum _AppScreen { splash, onboarding, login, home }
+enum _AppScreen { splash, onboarding, login, setupLocation, home }
 
 class RiceApp extends StatefulWidget {
   const RiceApp({super.key});
@@ -21,27 +25,32 @@ class _RiceAppState extends State<RiceApp> {
 
   GoogleSignInAccount? _user;
   _AppScreen _screen = _AppScreen.splash;
-  bool _onboardingDone = false; // In real app, save this to SharedPreferences
+  bool _onboardingDone = false;
+  bool _splashDone = false; // splash selesai atau belum
 
   @override
   void initState() {
     super.initState();
     AppConfig.checkConfig();
+    _init();
+  }
 
-    _googleSignIn
-        .initialize(
-          clientId:
-              '335837829252-giohs3ghuo01nbpmegatd5i2eendjbpb.apps.googleusercontent.com',
-          serverClientId:
-              '335837829252-e8i8g9eg11hndljgmdb6ovb40ukaq1l2.apps.googleusercontent.com',
-        )
-        .then((_) {
-          _googleSignIn.authenticationEvents
-              .listen(_handleAuthEvent)
-              .onError((e) => debugPrint('Auth error: $e'));
+  Future<void> _init() async {
+    // 1. Load SharedPreferences
+    final prefs = await SharedPreferences.getInstance();
+    _onboardingDone = prefs.getBool('onboarding_done') ?? false;
 
-          _googleSignIn.attemptLightweightAuthentication();
-        });
+    // 2. Init Google Sign In & listen events
+    await _googleSignIn.initialize(
+      clientId:
+          dotenv.env['CLIENT_ID'],
+      serverClientId:
+          dotenv.env['SERVER_ID'],
+    );
+
+    _googleSignIn.authenticationEvents
+        .listen(_handleAuthEvent)
+        .onError((e) => debugPrint('Auth error: $e'));
   }
 
   Future<void> _handleAuthEvent(GoogleSignInAuthenticationEvent event) async {
@@ -50,33 +59,58 @@ class _RiceAppState extends State<RiceApp> {
       GoogleSignInAuthenticationEventSignOut() => null,
     };
 
-    setState(() {
-      _user = user;
-      // If already on home and user signs out → go to login
-      if (user == null && _screen == _AppScreen.home) {
-        _screen = _AppScreen.login;
-      }
-      // If user signs in → go to home
-      if (user != null) {
-        _screen = _AppScreen.home;
-      }
-    });
+    if (user != null) {
+      final apiService = ApiService();
+
+      // Sync user ke DB
+      await apiService.authUser(
+        googleId: user.id,
+        email: user.email,
+        name: user.displayName ?? 'Petani',
+      );
+
+      // Cek apakah sudah punya lokasi
+      final profile = await apiService.getProfile(user.id);
+      final hasLocation =
+          profile?.latitude != null && profile?.longitude != null;
+
+      setState(() {
+        _user = user;
+        if (_splashDone) {
+          _screen = hasLocation ? _AppScreen.home : _AppScreen.setupLocation;
+        }
+      });
+    } else {
+      setState(() {
+        _user = null;
+        if (_screen == _AppScreen.home) {
+          _screen = _AppScreen.login;
+        }
+      });
+    }
   }
 
   void _onSplashDone() {
     setState(() {
-      // If user is already signed in (silent auth), go directly to home
+      _splashDone = true;
+
       if (_user != null) {
+        // Sudah login sebelumnya (silent auth berhasil)
         _screen = _AppScreen.home;
       } else if (!_onboardingDone) {
+        // Belum pernah onboarding
         _screen = _AppScreen.onboarding;
       } else {
+        // Sudah onboarding tapi belum login
         _screen = _AppScreen.login;
       }
     });
   }
 
-  void _onOnboardingDone() {
+  Future<void> _onOnboardingDone() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_done', true);
+
     setState(() {
       _onboardingDone = true;
       _screen = _AppScreen.login;
@@ -99,6 +133,11 @@ class _RiceAppState extends State<RiceApp> {
         _AppScreen.login => LoginPage(
           key: const ValueKey('login'),
           googleSignIn: _googleSignIn,
+        ),
+        _AppScreen.setupLocation => SetupLocationPage(
+          key: const ValueKey('setupLocation'),
+          user: _user!,
+          onDone: () => setState(() => _screen = _AppScreen.home),
         ),
         _AppScreen.home => HomePage(
           key: const ValueKey('home'),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
+import '../core/theme.dart';
 import '../widgets/app_button.dart';
 
 class OnboardingPage extends StatefulWidget {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import '../theme.dart';
+import '../core/theme.dart';
 
 class LoginPage extends StatelessWidget {
   final GoogleSignIn googleSignIn;
@@ -73,7 +73,18 @@ class LoginPage extends StatelessWidget {
 
                 // Google Sign In button
                 GestureDetector(
-                  onTap: () => googleSignIn.authenticate(),
+                  onTap: () async {
+                    try {
+                      // .signIn() akan memicu pop-up interaksi akun Google yang sebenarnya
+                      final GoogleSignInAccount? account = await googleSignIn
+                          .authenticate();
+                      if (account != null) {
+                        debugPrint('Google Sign In Sukses: ${account.email}');
+                      }
+                    } catch (error) {
+                      debugPrint('Gagal Google Sign In: $error');
+                    }
+                  },
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 16),

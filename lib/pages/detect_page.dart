@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import '../theme.dart';
-import '../model.dart';
-import '../services.dart';
+import '../core/theme.dart';
+import '../models/model.dart';
+import '../services/services.dart';
 import '../widgets/app_button.dart';
 
 class DetectPage extends StatefulWidget {
@@ -21,6 +21,10 @@ class _DetectPageState extends State<DetectPage>
   final ApiService _apiService = ApiService();
   final ImagePicker _picker = ImagePicker();
   late AnimationController _pulseCtrl;
+
+  final TextEditingController _alamatController = TextEditingController();
+  double? _latitude;
+  double? _longitude;
 
   File? _image;
   PredictionResponse? _result;
@@ -41,11 +45,24 @@ class _DetectPageState extends State<DetectPage>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final profile = await _apiService.getProfile(widget.user.id);
+    if (profile != null && mounted) {
+      setState(() {
+        _alamatController.text = profile.alamat ?? '';
+        _latitude = profile.latitude;
+        _longitude = profile.longitude;
+      });
+    }
   }
 
   @override
   void dispose() {
     _pulseCtrl.dispose();
+    _alamatController.dispose();
     super.dispose();
   }
 
@@ -79,7 +96,9 @@ class _DetectPageState extends State<DetectPage>
       googleId: widget.user.id,
       email: widget.user.email,
       name: widget.user.displayName ?? 'Petani',
-      alamat: 'Ponorogo, Jawa Timur',
+      alamat: _alamatController.text.trim(),
+      latitude: _latitude,
+      longitude: _longitude,
     );
 
     timer.cancel();
@@ -103,6 +122,10 @@ class _DetectPageState extends State<DetectPage>
               _buildImageDisplay(),
               const SizedBox(height: 16),
               _buildSourceButtons(),
+              if (_image != null) ...[
+                const SizedBox(height: 16),
+                _buildAlamatField(),
+              ],
               const SizedBox(height: 16),
               if (_image != null && !_isLoading)
                 AppButton(
@@ -115,6 +138,32 @@ class _DetectPageState extends State<DetectPage>
                 const SizedBox(height: 24),
                 _buildResultCard(),
               ],
+              if (_result == null && !_isLoading)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Pastikan foto daun padi jelas',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'AI akan memberikan hasil deteksi kesehatan tanaman dalam waktu 5-10 detik setelah Anda mengunggah foto daun padi dan menekan tombol "Analisis Sekarang".',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
@@ -202,12 +251,62 @@ class _DetectPageState extends State<DetectPage>
     );
   }
 
+  Widget _buildAlamatField() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primarySurface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.location_on_rounded,
+                color: AppColors.primary,
+                size: 18,
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Lokasi Lahan',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _alamatController,
+            maxLines: 2,
+            style: const TextStyle(fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'Contoh: Desa Sukosari, Ponorogo',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.all(12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSourceButtons() {
     return Row(
       children: [
         Expanded(
           child: AppButton(
             label: 'Galeri',
+            variant: AppButtonVariant.primary,
             icon: Icons.image_rounded,
             onPressed: () => _pickImage(ImageSource.gallery),
           ),
