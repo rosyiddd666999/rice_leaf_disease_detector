@@ -7,9 +7,9 @@ import 'education_page.dart'; // Import halaman edukasi baru Anda
 import 'profile_page.dart';   // Import halaman profil baru Anda
 
 class HomePage extends StatefulWidget {
-  final GoogleSignInAccount user;
-  final GoogleSignIn googleSignIn;
-  const HomePage({super.key, required this.user, required this.googleSignIn});
+  final GoogleSignInAccount? user;
+  final GoogleSignIn? googleSignIn;
+  const HomePage({super.key, this.user, this.googleSignIn});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -30,10 +30,10 @@ class _HomePageState extends State<HomePage> {
               child: IndexedStack(
                 index: _currentIndex,
                 children: [
-                  DetectPage(user: widget.user),
-                  HistoryPage(user: widget.user),
+                  DetectPage(user: widget.user!),
+                  HistoryPage(user: widget.user!),
                   const EducationPage(), // Halaman Edukasi Baru
-                  ProfilePage(user: widget.user), // Halaman Profil Baru yang dipindah ke bawah
+                  ProfilePage(user: widget.user!), // Halaman Profil Baru yang dipindah ke bawah
                 ],
               ),
             ),
@@ -74,6 +74,41 @@ class _HomePageState extends State<HomePage> {
           ),
           const Spacer(),
           // ICON INFO UNTUK PETUNJUK BANTUAN DETEKSI
+          _currentIndex == 3
+              ?
+              IconButton(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Keluar'),
+                  content: const Text('Apakah Anda yakin ingin keluar dari akun ini?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Batal'),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await widget.googleSignIn?.signOut();
+                        if (mounted) {
+                          Navigator.of(context).pop(); // Tutup dialog
+                          Navigator.of(context).pushReplacementNamed('/login'); // Kembali ke halaman login
+                        }
+                      },
+                      child: const Text('Keluar'),
+                    ),
+                  ],
+                ),
+              );
+            },
+            icon: const Icon(
+              Icons.logout_rounded,
+              color: AppColors.danger,
+              size: 24,
+            ),
+            splashRadius: 22,
+          ):
           IconButton(
             onPressed: _showHelpGuideSheet,
             icon: const Icon(
