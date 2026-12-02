@@ -46,12 +46,29 @@ class _HistoryPageState extends State<HistoryPage> {
 
   Future<void> _fetchHistory() async {
     setState(() => _isLoading = true);
-    final data = await _apiService.getHistory(widget.user.id);
+    List<HistoryItem> data = [];
+    String? errorMessage;
+
+    try {
+      data = await _apiService.getHistory(widget.user.id);
+    } on ApiException catch (e) {
+      errorMessage = e.message;
+    } catch (_) {
+      errorMessage = 'Gagal memuat riwayat.';
+    }
+
+    if (!mounted) return;
     setState(() {
       _history = data;
       _isLoading = false;
     });
     _applyFilter();
+
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(errorMessage)));
+    }
   }
 
   Future<void> _toggleRadiusFilter(bool value) async {
@@ -328,9 +345,7 @@ class _HistoryPageState extends State<HistoryPage> {
           children: [
             // Image
             ClipRRect(
-              borderRadius: const BorderRadius.all(
-                Radius.circular(16),
-              ),
+              borderRadius: const BorderRadius.all(Radius.circular(16)),
               child: Image.network(
                 item.imageUrl,
                 width: 90,

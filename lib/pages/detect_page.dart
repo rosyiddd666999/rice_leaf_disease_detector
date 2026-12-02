@@ -49,13 +49,17 @@ class _DetectPageState extends State<DetectPage>
   }
 
   Future<void> _loadProfile() async {
-    final profile = await _apiService.getProfile(widget.user.id);
-    if (profile != null && mounted) {
-      setState(() {
-        _alamatController.text = profile.alamat ?? '';
-        _latitude = profile.latitude;
-        _longitude = profile.longitude;
-      });
+    try {
+      final profile = await _apiService.getProfile(widget.user.id);
+      if (mounted) {
+        setState(() {
+          _alamatController.text = profile.alamat ?? '';
+          _latitude = profile.latitude;
+          _longitude = profile.longitude;
+        });
+      }
+    } on ApiException catch (e) {
+      debugPrint('Load profile error: ${e.message}');
     }
   }
 
@@ -91,21 +95,37 @@ class _DetectPageState extends State<DetectPage>
           }
         });
 
-    final res = await _apiService.uploadAndAnalyze(
-      imageFile: _image!,
-      googleId: widget.user.id,
-      email: widget.user.email,
-      name: widget.user.displayName ?? 'Petani',
-      alamat: _alamatController.text.trim(),
-      latitude: _latitude,
-      longitude: _longitude,
-    );
+    PredictionResponse? res;
+    String? errorMessage;
+
+    try {
+      res = await _apiService.uploadAndAnalyze(
+        imageFile: _image!,
+        googleId: widget.user.id,
+        email: widget.user.email,
+        name: widget.user.displayName ?? 'Petani',
+        alamat: _alamatController.text.trim(),
+        latitude: _latitude,
+        longitude: _longitude,
+      );
+    } on ApiException catch (e) {
+      errorMessage = e.message;
+    } catch (_) {
+      errorMessage = 'Terjadi kesalahan tak terduga.';
+    }
 
     timer.cancel();
+    if (!mounted) return;
     setState(() {
       _result = res;
       _isLoading = false;
     });
+
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(errorMessage)));
+    }
   }
 
   @override

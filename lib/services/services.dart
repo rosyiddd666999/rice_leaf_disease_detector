@@ -3,33 +3,101 @@ import 'package:dio/dio.dart';
 import '../models/model.dart';
 import '../core/config.dart';
 
-class ApiService {
-  final Dio _dio = Dio();
+class ApiException implements Exception {
+  final int? statusCode;
+  final String message;
+  final int? retryAfter;
 
-  Future<ProfileResponse?> authUser({
+  ApiException(this.message, {this.statusCode, this.retryAfter});
+
+  @override
+  String toString() => message;
+}
+
+class ApiService {
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 60),
+      receiveTimeout: const Duration(seconds: 60),
+      sendTimeout: const Duration(seconds: 60),
+      headers: {"X-API-Key": AppConfig.apiKey},
+    ),
+  );
+
+  Never _throwError(DioException e) {
+    final response = e.response;
+    final status = response?.statusCode;
+    final data = response?.data;
+
+    String? detail;
+    if (data is Map) {
+      final rawDetail = data['detail'];
+      if (rawDetail is String) {
+        detail = rawDetail;
+      } else if (rawDetail is List && rawDetail.isNotEmpty) {
+        final first = rawDetail.first;
+        if (first is Map && first['msg'] is String) {
+          detail = first['msg'] as String;
+        }
+      }
+    }
+
+    final retryAfter = int.tryParse(
+      response?.headers.value('retry-after') ?? '',
+    );
+
+    String message;
+    if (status == 400) {
+      message = detail ?? 'Gambar tidak valid atau rusak.';
+    } else if (status == 401) {
+      message = 'API key tidak valid atau tidak ditemukan.';
+    } else if (status == 404) {
+      message = detail ?? 'Data tidak ditemukan.';
+    } else if (status == 413) {
+      message = 'Ukuran gambar melebihi batas 5 MB.';
+    } else if (status == 415) {
+      message = 'Format gambar tidak didukung. Gunakan JPG, PNG, atau WEBP.';
+    } else if (status == 422) {
+      message = detail ?? 'Data yang dikirim tidak valid.';
+    } else if (status == 429) {
+      message = retryAfter != null
+          ? 'Terlalu banyak permintaan. Coba lagi dalam $retryAfter detik.'
+          : 'Terlalu banyak permintaan. Coba lagi beberapa saat lagi.';
+    } else if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout) {
+      message = 'Koneksi ke server timeout. Periksa jaringan Anda.';
+    } else if (e.type == DioExceptionType.connectionError) {
+      message = 'Tidak dapat terhubung ke server.';
+    } else {
+      message = detail ?? 'Terjadi kesalahan (kode ${status ?? '-'}).';
+    }
+
+    throw ApiException(message, statusCode: status, retryAfter: retryAfter);
+  }
+
+  Future<ProfileResponse> authUser({
     required String googleId,
     required String email,
     required String name,
   }) async {
     try {
-      FormData formData = FormData.fromMap({
+      final formData = FormData.fromMap({
         "google_id": googleId,
         "email": email,
         "name": name,
       });
-      Response response = await _dio.post(
+      final response = await _dio.post(
         "${AppConfig.baseUrl}/auth",
         data: formData,
-        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
       );
-      return ProfileResponse.fromJson(response.data);
-    } catch (e) {
-      print("Auth Error: $e");
-      return null;
+      return ProfileResponse.fromJson(Map<String, dynamic>.from(response.data));
+    } on DioException catch (e) {
+      _throwError(e);
     }
   }
 
-  Future<PredictionResponse?> uploadAndAnalyze({
+  Future<PredictionResponse> uploadAndAnalyze({
     required File imageFile,
     required String googleId,
     required String email,
@@ -39,99 +107,81 @@ class ApiService {
     double? longitude,
   }) async {
     try {
-      FormData formData = FormData.fromMap({
-        "file": await MultipartFile.fromFile(imageFile.path),
+      final formMap = <String, dynamic>{
+        "file": await MultipartFile.fromFile(
+          imageFile.path,
+          filename: imageFile.path.split(Platform.pathSeparator).last,
+        ),
         "google_id": googleId,
         "email": email,
         "name": name,
-        "alamat": alamat ?? "Ponorogo",
-        "latitude": (latitude ?? "0.0").toString(),
-        "longitude": (longitude ?? "0.0").toString(),
-      });
+      };
 
-      Response response = await _dio.post(
+      if (alamat != null && alamat.trim().isNotEmpty) {
+        formMap["alamat"] = alamat.trim();
+      }
+      if (latitude != null) formMap["latitude"] = latitude.toString();
+      if (longitude != null) formMap["longitude"] = longitude.toString();
+
+      final response = await _dio.post(
         "${AppConfig.baseUrl}/predict",
-        data: formData,
-        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
+        data: FormData.fromMap(formMap),
       );
 
-      return PredictionResponse.fromJson(response.data);
-    } catch (e) {
-      print("BFF Error: $e");
-      if (e is DioException) {
-        print("Response data: ${e.response?.data}");
-      }
-      return null;
+      return PredictionResponse.fromJson(
+        Map<String, dynamic>.from(response.data),
+      );
+    } on DioException catch (e) {
+      _throwError(e);
     }
   }
 
   Future<List<HistoryItem>> getHistory(String googleId) async {
     try {
-      Response response = await _dio.get(
+      final response = await _dio.get(
         "${AppConfig.baseUrl}/history",
-        queryParameters: {"google_id": googleId},
-        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
+        queryParameters: {"user_id": googleId},
       );
       return (response.data as List)
-          .map((i) => HistoryItem.fromJson(i))
+          .map((i) => HistoryItem.fromJson(Map<String, dynamic>.from(i)))
           .toList();
-    } catch (e) {
-      return [];
+    } on DioException catch (e) {
+      _throwError(e);
     }
   }
 
-  Future<ProfileResponse?> getProfile(String googleId) async {
+  Future<ProfileResponse> getProfile(String googleId) async {
     try {
-      Response response = await _dio.get(
+      final response = await _dio.get(
         "${AppConfig.baseUrl}/profile",
         queryParameters: {"google_id": googleId},
-        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
       );
-      return ProfileResponse.fromJson(response.data);
-    } catch (e) {
-      print("Get Profile Error: $e");
-      return null;
+      return ProfileResponse.fromJson(Map<String, dynamic>.from(response.data));
+    } on DioException catch (e) {
+      _throwError(e);
     }
   }
 
-  Future<ProfileResponse?> updateProfile({
+  Future<ProfileResponse> updateProfile({
     required String googleId,
     String? alamat,
     double? latitude,
     double? longitude,
   }) async {
-    final url = "${AppConfig.baseUrl}/profile";
     try {
       final formMap = <String, dynamic>{"google_id": googleId};
       if (alamat != null) formMap["alamat"] = alamat;
-      if (latitude != null) formMap["latitude"] = latitude;
-      if (longitude != null) formMap["longitude"] = longitude;
-
-      final formData = FormData.fromMap(formMap);
+      if (latitude != null) formMap["latitude"] = latitude.toString();
+      if (longitude != null) formMap["longitude"] = longitude.toString();
 
       final response = await _dio.post(
-        url,
-        data: formData,
-        options: Options(headers: {"x-api-key": AppConfig.apiKey}),
+        "${AppConfig.baseUrl}/profile",
+        data: FormData.fromMap(formMap),
       );
 
-      return ProfileResponse.fromJson(response.data);
-    } catch (e) {
-      // Print detailed debug info for 404 and other failures
-      print('Update Profile Error: $e');
-
-      if (e is DioException) {
-        final statusCode = e.response?.statusCode;
-        final responseData = e.response?.data;
-        print('Update Profile Debug:');
-        print('  URL: $url');
-        print('  Status: $statusCode');
-        print('  Response data: $responseData');
-        print('  Request headers: ${e.requestOptions.headers}');
-        print('  Request query: ${e.requestOptions.queryParameters}');
-      }
-
-      return null;
+      return ProfileResponse.fromJson(Map<String, dynamic>.from(response.data));
+    } on DioException catch (e) {
+      _throwError(e);
     }
   }
 }

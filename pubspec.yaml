@@ -38,15 +38,16 @@ dependencies:
   dio: ^5.9.2
   flutter_dotenv: ^6.0.1
   flutter_launcher_icons: ^0.14.4
-  google_sign_in: ^7.2.0
+  google_sign_in: any
   flutter_markdown: ^0.7.7+1
-  geolocator: ^13.0.2
+  geolocator: ^14.0.3
   shared_preferences: ^2.3.0
-  geocoding: ^3.0.0
+  geocoding: ^4.0.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^6.0.0
 
 flutter_launcher_icons:
   android: "launcher_icon"
@@ -65,13 +66,6 @@ flutter_launcher_icons:
   macos:
     generate: true
     image_path: "assets/icon/icon.jpeg"
-
-  # The "flutter_lints" package below contains a set of recommended lints to
-  # encourage good coding practices. The lint set provided by the package is
-  # activated in the `analysis_options.yaml` file located at the root of your
-  # package. See that file for information about deactivating specific lint
-  # rules and activating additional ones.
-  flutter_lints: ^6.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

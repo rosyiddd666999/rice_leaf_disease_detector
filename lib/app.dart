@@ -42,10 +42,8 @@ class _RiceAppState extends State<RiceApp> {
 
     // 2. Init Google Sign In & listen events
     await _googleSignIn.initialize(
-      clientId:
-          dotenv.env['CLIENT_ID'],
-      serverClientId:
-          dotenv.env['SERVER_ID'],
+      clientId: dotenv.env['CLIENT_ID'],
+      serverClientId: dotenv.env['SERVER_ID'],
     );
 
     _googleSignIn.authenticationEvents
@@ -63,16 +61,24 @@ class _RiceAppState extends State<RiceApp> {
       final apiService = ApiService();
 
       // Sync user ke DB
-      await apiService.authUser(
-        googleId: user.id,
-        email: user.email,
-        name: user.displayName ?? 'Petani',
-      );
+      try {
+        await apiService.authUser(
+          googleId: user.id,
+          email: user.email,
+          name: user.displayName ?? 'Petani',
+        );
+      } on ApiException catch (e) {
+        debugPrint('Auth API error: ${e.message}');
+      }
 
       // Cek apakah sudah punya lokasi
-      final profile = await apiService.getProfile(user.id);
-      final hasLocation =
-          profile?.latitude != null && profile?.longitude != null;
+      var hasLocation = false;
+      try {
+        final profile = await apiService.getProfile(user.id);
+        hasLocation = profile.latitude != null && profile.longitude != null;
+      } on ApiException catch (e) {
+        debugPrint('Get profile error: ${e.message}');
+      }
 
       setState(() {
         _user = user;

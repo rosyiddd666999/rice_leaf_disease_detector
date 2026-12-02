@@ -1,11 +1,11 @@
 {
-    "name": "deteksi_penyakit_padi",
-    "short_name": "deteksi_penyakit_padi",
+    "name": "PadiCare AI",
+    "short_name": "PadiCare",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#hexcode",
-    "theme_color": "#hexcode",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#2E7D32",
+    "description": "Deteksi dini penyakit daun padi dengan AI.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

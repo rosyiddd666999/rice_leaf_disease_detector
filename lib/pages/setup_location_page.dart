@@ -70,15 +70,23 @@ class _SetupLocationPageState extends State<SetupLocationPage> {
 
     setState(() => _isSaving = true);
 
-    await _apiService.updateProfile(
-      googleId: widget.user.id,
-      alamat: _alamat,
-      latitude: _latitude,
-      longitude: _longitude,
-    );
-
-    setState(() => _isSaving = false);
-    widget.onDone();
+    try {
+      await _apiService.updateProfile(
+        googleId: widget.user.id,
+        alamat: _alamat,
+        latitude: _latitude,
+        longitude: _longitude,
+      );
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      widget.onDone();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   @override

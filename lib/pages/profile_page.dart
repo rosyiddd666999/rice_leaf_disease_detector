@@ -31,8 +31,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   // 1. OTOMATISASI SAAT LOAD AWAL DARI BACKEND API
   Future<void> _loadProfile() async {
-    final profile = await _apiService.getProfile(widget.user.id);
-    if (profile != null) {
+    try {
+      final profile = await _apiService.getProfile(widget.user.id);
       _latitude = profile.latitude;
       _longitude = profile.longitude;
 
@@ -50,6 +50,8 @@ class _ProfilePageState extends State<ProfilePage> {
       } else {
         _alamatController.text = profile.alamat ?? '';
       }
+    } on ApiException catch (e) {
+      if (mounted) _showMessage(e.message);
     }
     if (mounted) setState(() => _isLoading = false);
   }
@@ -69,7 +71,7 @@ class _ProfilePageState extends State<ProfilePage> {
         position.latitude,
         position.longitude,
       );
-      
+
       if (alamatLengkap != null) {
         setState(() {
           _alamatController.text = alamatLengkap; // Otomatis mengisi TextField
@@ -85,18 +87,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _saveProfile() async {
     setState(() => _isSaving = true);
-    final result = await _apiService.updateProfile(
-      googleId: widget.user.id,
-      alamat: _alamatController.text.trim(),
-      latitude: _latitude,
-      longitude: _longitude,
-    );
-    if (mounted) setState(() => _isSaving = false);
-
-    if (result != null) {
-      _showMessage('Profil berhasil disimpan');
-    } else {
-      _showMessage('Gagal menyimpan profil');
+    try {
+      await _apiService.updateProfile(
+        googleId: widget.user.id,
+        alamat: _alamatController.text.trim(),
+        latitude: _latitude,
+        longitude: _longitude,
+      );
+      if (mounted) _showMessage('Profil berhasil disimpan');
+    } on ApiException catch (e) {
+      if (mounted) _showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -152,7 +154,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.primarySurface, width: 3),
+                    border: Border.all(
+                      color: AppColors.primarySurface,
+                      width: 3,
+                    ),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(40),
@@ -167,7 +172,11 @@ class _ProfilePageState extends State<ProfilePage> {
                             width: 64,
                             height: 64,
                             color: AppColors.primarySurface,
-                            child: const Icon(Icons.person, size: 32, color: AppColors.primary),
+                            child: const Icon(
+                              Icons.person,
+                              size: 32,
+                              color: AppColors.primary,
+                            ),
                           ),
                   ),
                 ),
@@ -211,7 +220,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ),
           const SizedBox(height: 8),
-          
+
           TextField(
             controller: _alamatController,
             maxLines: 3,
@@ -229,14 +238,18 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                borderSide: const BorderSide(
+                  color: AppColors.primary,
+                  width: 1.5,
+                ),
               ),
               contentPadding: const EdgeInsets.all(16),
               suffixIcon: _alamatController.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear, size: 18),
                       color: AppColors.textSecondary,
-                      onPressed: () => setState(() => _alamatController.clear()),
+                      onPressed: () =>
+                          setState(() => _alamatController.clear()),
                     )
                   : null,
             ),
@@ -247,7 +260,9 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 10),
 
           AppButton(
-            label: _isLocating ? 'Mengambil lokasi...' : 'Isi Otomatis dari GPS',
+            label: _isLocating
+                ? 'Mengambil lokasi...'
+                : 'Isi Otomatis dari GPS',
             icon: Icons.my_location_rounded,
             variant: AppButtonVariant.outline,
             onPressed: _isLocating ? () {} : _getCurrentLocation,
@@ -270,10 +285,7 @@ class _ProfilePageState extends State<ProfilePage> {
             duration: const Duration(milliseconds: 600),
             curve: Curves.easeOutBack,
             builder: (context, scaleValue, child) {
-              return Transform.scale(
-                scale: scaleValue,
-                child: child,
-              );
+              return Transform.scale(scale: scaleValue, child: child);
             },
             child: Container(
               width: double.infinity,
@@ -285,7 +297,10 @@ class _ProfilePageState extends State<ProfilePage> {
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2), width: 1.5),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: AppColors.primary.withValues(alpha: 0.04),
@@ -318,7 +333,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                             Text(
-                              'Skripsi & Pengabdian Masyarakat v1.0',
+                              'Hibah Penelitian DIKTI v1.0',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: AppColors.textSecondary,
@@ -340,7 +355,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   SizedBox(height: 4),
                   Text(
-                    'Sistem ini dikembangkan sebagai luaran berbasis program hibah riset teknologi deteksi dini penyakit tanaman padi. Memanfaatkan arsitektur Deep Learning CNN untuk membantu meningkatkan produktivitas serta optimalisasi ketahanan pertanian pangan lokal. Informasi terverivikasi dari jurnal ilmiah dan hasil penelitian lapangan.',
+                    'Sistem ini dikembangkan sebagai luaran program Hibah Penelitian DIKTI (Kementerian Pendidikan Tinggi) berbasis teknologi deteksi dini penyakit tanaman padi. Memanfaatkan arsitektur Deep Learning CNN untuk membantu meningkatkan produktivitas serta optimalisasi ketahanan pertanian pangan lokal. Informasi terverifikasi dari jurnal ilmiah dan hasil penelitian lapangan.',
                     style: TextStyle(
                       fontSize: 11,
                       color: AppColors.textPrimary,
